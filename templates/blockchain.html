@@ -1,0 +1,98 @@
+{% extends "base.html" %}
+{% block title %}Блокчейн — BlockVote{% endblock %}
+{% block content %}
+<div class="card card-header">
+  <h2>Цепочка блоков</h2>
+  <div style="display:flex; gap:.6rem; align-items:center;">
+    {% if chain_stats %}
+      <div style="font-size:.95rem;color:#444;">
+        Блоков: <strong>{{ chain_stats.blocks }}</strong> • Транзакций: <strong>{{ chain_stats.transactions }}</strong>
+        {% if chain_stats.parse_errors and chain_stats.parse_errors > 0 %}
+          • Ошибок парсинга: <strong style="color:#e74c3c">{{ chain_stats.parse_errors }}</strong>
+        {% endif %}
+      </div>
+    {% endif %}
+    <a class="btn btn-primary" href="{{ url_for('export_chain') }}">⬇️ Скачать JSON</a>
+  </div>
+</div>
+
+{% if blocks|length == 0 %}
+  <div class="card" style="color:#666;">Цепочка пуста. Создай голосование и проголосуй, чтобы появились блоки.</div>
+{% else %}
+  {% for b in blocks %}
+    <div class="card">
+      <div class="card-header">
+        <strong>Блок #{{ b.index }}</strong>
+        <span style="color:#666;">
+          {% if b.timestamp %}{{ (b.timestamp + timedelta(hours=3)).strftime('%Y-%m-%d %H:%M:%S') }}{% else %}n/a{% endif %}
+        </span>
+      </div>
+
+      <div style="word-break:break-all;"><strong>Hash:</strong> <code>{{ b.hash }}</code></div>
+      <div style="word-break:break-all;"><strong>Prev:</strong> <code>{{ b.previous_hash }}</code></div>
+      <div><strong>Nonce:</strong> {{ b.nonce }}</div>
+
+      <h4 style="margin:1rem 0 .5rem 0;">Транзакции</h4>
+      {% if not b.transactions or b.transactions|length == 0 %}
+        <div style="color:#666;">Без транзакций</div>
+      {% else %}
+        <div class="form-row">
+          {% for tx in b.transactions %}
+            {% set voter = users.get(tx.voter_id) if tx.voter_id is defined else None %}
+            {% set creator = users.get(tx.creator_id) if tx.creator_id is defined else None %}
+            {% set caller = users.get(tx.caller_id) if tx.caller_id is defined else None %}
+            <div class="card" style="margin:0; padding:.75rem;">
+              <div class="card-header">
+                <span class="badge {% if tx.type == 'vote' %}badge-info{% elif tx.type == 'contract_deploy' %}badge-info{% elif tx.type == 'close_voting' %}badge-secondary{% else %}badge-secondary{% endif %}">
+                  {{ tx.type or 'unknown' }}
+                </span>
+                {% if tx.timestamp %}<span style="color:#666;">ts: {{ tx.timestamp }}</span>{% endif %}
+              </div>
+
+              {% if tx.type == 'contract_deploy' %}
+                <div>Контракт: <code>{{ tx.contract_address }}</code></div>
+                <div>Голосование: {{ tx.voting_id }} | Создатель:
+                  {% if creator %}
+                    <span title="{{ creator.wallet }}">{{ creator.username }}</span>
+                    • <span title="{{ creator.wallet }}">{{ creator.wallet[:10] }}…{{ creator.wallet[-6:] }}</span>
+                  {% else %}неизвестно{% endif %}
+                </div>
+                <div>Тип контракта: {{ tx.contract_type }}</div>
+
+              {% elif tx.type == 'vote' %}
+                <div>Контракт: <code>{{ tx.contract_address }}</code></div>
+                <div>Голосование: {{ tx.voting_id }} | Пользователь:
+                  {% if voter %}
+                    <span title="{{ voter.wallet }}">{{ voter.username }}</span>
+                    • <span title="{{ voter.wallet }}">{{ voter.wallet[:10] }}…{{ voter.wallet[-6:] }}</span>
+                  {% else %}неизвестно{% endif %}
+                </div>
+                <div>Выбор: <strong>{{ tx.choice }}</strong></div>
+                <div>TX Result: <code>{{ tx.result }}</code></div>
+
+              {% elif tx.type == 'close_voting' %}
+                <div>Контракт: <code>{{ tx.contract_address }}</code></div>
+                <div>Голосование: {{ tx.voting_id }} | Инициатор:
+                  {% if caller %}
+                    <span title="{{ caller.wallet }}">{{ caller.username }}</span>
+                    • <span title="{{ caller.wallet }}">{{ caller.wallet[:10] }}…{{ caller.wallet[-6:] }}</span>
+                  {% else %}неизвестно{% endif %}
+                </div>
+                <div>Статус: <strong>{{ tx.result }}</strong></div>
+
+              {% else %}
+                <pre style="white-space:pre-wrap;margin:0;">{{ tx|tojson }}</pre>
+              {% endif %}
+            </div>
+          {% endfor %}
+        </div>
+      {% endif %}
+    </div>
+  {% endfor %}
+{% endif %}
+
+<div class="card" style="background:#f8fbff;">
+  <div style="font-size:.95rem;color:#444;">
+  </div>
+</div>
+{% endblock %}

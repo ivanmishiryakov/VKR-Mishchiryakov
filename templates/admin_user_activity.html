@@ -1,0 +1,60 @@
+{% extends "base.html" %}
+{% block title %}Активность пользователя {{ user.username }}{% endblock %}
+
+{% block content %}
+<div class="card">
+  <h2 style="margin-bottom: .5rem;">Активность пользователя: {{ user.username }}</h2>
+  <p style="color:#7f8c8d; margin-bottom:1rem;">
+    ID: {{ user.id }} • Кошелёк: <span style="font-family:monospace;">{{ user.wallet_id }}</span> • Роль: {{ user.role }}
+  </p>
+
+  <h3 style="margin-top:1rem;">Голоса</h3>
+  {% if votes %}
+    <div style="overflow-x:auto;">
+      <table style="width:100%; border-collapse:collapse; margin-top:.5rem;">
+        <thead>
+          <tr style="background:#f4f6fb;">
+            <th style="padding:.5rem; text-align:left;">Время</th>
+            <th style="padding:.5rem; text-align:left;">Голосование</th>
+            <th style="padding:.5rem; text-align:left;">Выбор</th>
+            <th style="padding:.5rem; text-align:left;">TX Hash</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for v in votes %}
+          <tr style="border-top:1px solid #ecf0f1;">
+            <td style="padding:.5rem;">{{ v.timestamp }}</td>
+            <td style="padding:.5rem;">
+              {% set voting = votings.get(v.voting_id) %}
+              {% if voting %}
+                <a href="{{ url_for('results', voting_id=v.voting_id) }}">{{ voting.title }}</a>
+              {% else %}
+                #{{ v.voting_id }}
+              {% endif %}
+            </td>
+            <td style="padding:.5rem;">{{ v.choice }}</td>
+            <td style="padding:.5rem; font-family:monospace; font-size:.9rem;">{{ v.tx_hash }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  {% else %}
+    <p style="color:#7f8c8d;">Пользователь ещё не голосовал.</p>
+  {% endif %}
+
+  <h3 style="margin-top:1.5rem;">Сообщения в чате (последние 100)</h3>
+  {% if messages %}
+    <ul style="list-style:none; padding-left:0; margin-top:.5rem;">
+      {% for m in messages %}
+      <li style="border-top:1px solid #ecf0f1; padding:.5rem 0;">
+        <div style="font-size:.85rem; color:#95a5a6;">{{ m.timestamp }}</div>
+        <div>{{ m.content }}</div>
+      </li>
+      {% endfor %}
+    </ul>
+  {% else %}
+    <p style="color:#7f8c8d;">Сообщений нет.</p>
+  {% endif %}
+</div>
+{% endblock %}

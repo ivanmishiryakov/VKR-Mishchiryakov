@@ -1,0 +1,219 @@
+{% extends "base.html" %}
+{% block title %}Чат — BlockVote{% endblock %}
+{% block content %}
+<div class="card">
+  <h2 style="margin-bottom:1rem;">Чат</h2>
+  <form id="chatForm" class="chat-form" method="POST" action="{{ url_for('api_chat_send') }}">
+    <textarea name="content" rows="4" placeholder="Сообщение..."></textarea>
+    <div style="margin-top:.75rem;">
+      <button class="btn btn-primary" type="submit">Отправить</button>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Лента сообщений</h3>
+  <div id="chatList" style="display:flex;flex-direction:column;gap:.75rem;">
+    {% for m in messages %}
+      {% set u = users.get(m.user_id) %}
+      <div class="card" data-chat-msg="1"
+           data-user-id="{{ m.user_id }}"
+           data-username="{{ u.username if u else '' }}"
+           data-wallet="{{ u.wallet if u else '' }}"
+           data-ts="{{ m.timestamp.timestamp() | int if m.timestamp else '' }}"
+           style="margin:0; padding:.9rem 1rem;">
+        <div class="card-header">
+          <div style="font-weight:600;" title="Кошелёк: {{ u.wallet if u else '' }}">
+            👤 {{ u.username if u else ('user ' ~ m.user_id) }}
+          </div>
+          <div class="chat-time" data-ts="{{ m.timestamp.timestamp() | int if m.timestamp else '' }}" style="font-size:.9rem;color:#666;"></div>
+        </div>
+        <p class="chat-text" style="margin:.4rem 0 0 0; word-break:break-word;">{{ m.content }}</p>
+      </div>
+    {% else %}
+      <div id="emptyState" style="color:#666;">Пока пусто. Напиши что-нибудь умное.</div>
+    {% endfor %}
+  </div>
+</div>
+
+<script>
+(function(){
+  const list = document.getElementById('chatList');
+  const form = document.getElementById('chatForm');
+  const textarea = form.querySelector('textarea');
+  const emptyState = document.getElementById('emptyState');
+
+  const linkify = (text) => {
+    const urlRe = /(https?:\/\/[^\s]+)/g;
+    return (text || '').replace(urlRe, (u) => `<a href="${u}" target="_self" rel="noopener">${u}</a>`);
+  };
+
+  // --- ЛОКАЛЬНОЕ ВРЕМЯ с поправкой +3 часа ---
+  function renderLocalTime(el, ts){
+    const n = Number(ts);
+    if (!Number.isFinite(n) || n <= 0) {
+      el.textContent = 'n/a';
+      return;
+    }
+    // UTC -> +3 часа
+    const local = new Date((n + 3 * 3600) * 1000);
+    el.textContent = local.toLocaleString();
+  }
+  function paintAllServerTimes(){
+    document.querySelectorAll('.chat-time').forEach(span=>{
+      const ts = span.getAttribute('data-ts');
+      renderLocalTime(span, ts);
+    });
+  }
+
+  // Распознаём старые уведомления: "Создано голосование «Название». Перейти к голосованию: /voting/17"
+  const VOTING_TEXT_RE = /Создано голосование\s+«([^»]+)».*\/voting\/(\d+)/i;
+
+  function makeVotingCard(model){
+    const wrap = document.createElement('div');
+    wrap.className = 'card';
+    wrap.style.margin = '0';
+    wrap.style.padding = '1rem 1rem';
+    const ts = model.timestamp ? Number(model.timestamp) : null;
+
+    wrap.innerHTML = `
+      <div class="card-header">
+        <div style="font-weight:600;" title="Кошелёк: ${model.wallet || ''}">👤 ${model.username || ('user ' + (model.user_id || ''))}</div>
+        <div class="chat-time" data-ts="${ts || ''}" style="font-size:.9rem;color:#666;"></div>
+      </div>
+      <div style="margin:.35rem 0 .5rem 0;">
+        <span class="badge badge-info" style="margin-right:.5rem;">Новое голосование</span>
+        <strong>${model.voting_title || model.detected_title || 'Голосование'}</strong>
+      </div>
+      <div style="display:flex; gap:.5rem; flex-wrap:wrap;">
+        <a class="btn btn-primary btn-sm js-nav" href="${model.vote_url}" target="_self" rel="noopener">Проголосовать</a>
+        <a class="btn btn-secondary btn-sm js-nav" href="${model.results_url}" target="_self" rel="noopener">Результаты</a>
+      </div>
+      ${model.content ? `<p style="margin:.6rem 0 0 0; color:#555; word-break:break-word;">${linkify(model.content)}</p>` : ''}
+    `;
+    const timeEl = wrap.querySelector('.chat-time');
+    if (timeEl) renderLocalTime(timeEl, ts);
+    return wrap;
+  }
+
+  function renderVotingCreated(m){
+    if (emptyState) emptyState.remove();
+    list.prepend(makeVotingCard(m));
+  }
+
+  function renderPlain(m){
+    if (emptyState) emptyState.remove();
+    const wrap = document.createElement('div');
+    wrap.className = 'card';
+    wrap.style.margin = '0';
+    wrap.style.padding = '.9rem 1rem';
+    const ts = m.timestamp ? Number(m.timestamp) : null;
+    wrap.innerHTML = `
+      <div class="card-header">
+        <div style="font-weight:600;" title="Кошелёк: ${m.wallet || ''}">👤 ${m.username || ('user ' + (m.user_id || ''))}</div>
+        <div class="chat-time" data-ts="${ts || ''}" style="font-size:.9rem;color:#666;"></div>
+      </div>
+      <p style="margin:.4rem 0 0 0; word-break:break-word;"></p>
+    `;
+    wrap.querySelector('p').innerHTML = linkify(m.content || '');
+    const timeEl = wrap.querySelector('.chat-time');
+    if (timeEl) renderLocalTime(timeEl, ts);
+    list.prepend(wrap);
+  }
+
+  function tryDetectVotingFromText(content){
+    const match = content && content.match(VOTING_TEXT_RE);
+    if (!match) return null;
+    const title = match[1];
+    const id = match[2];
+    return { detected_title: title, vote_url: `/voting/${id}`, results_url: `/results/${id}` };
+  }
+
+  function upgradeServerMessageCard(card){
+    const p = card.querySelector('.chat-text');
+    const timeEl = card.querySelector('.chat-time');
+    if (timeEl) renderLocalTime(timeEl, card.getAttribute('data-ts') || '');
+
+    if (!p) return;
+    const text = p.textContent || "";
+    const detected = tryDetectVotingFromText(text);
+    if (!detected) return;
+
+    const model = {
+      kind: 'voting_created',
+      user_id: card.getAttribute('data-user-id') || null,
+      username: card.getAttribute('data-username') || null,
+      wallet: card.getAttribute('data-wallet') || null,
+      timestamp: Number(card.getAttribute('data-ts')) || null,
+      content: text,
+      voting_title: detected.detected_title,
+      detected_title: detected.detected_title,
+      vote_url: detected.vote_url,
+      results_url: detected.results_url
+    };
+    const rich = makeVotingCard(model);
+    card.replaceWith(rich);
+  }
+
+  function upgradeExistingMessages(){
+    document.querySelectorAll('#chatList [data-chat-msg="1"]').forEach(upgradeServerMessageCard);
+  }
+
+  function renderMessage(m){
+    if (m && m.kind === 'voting_created') {
+      renderVotingCreated(m);
+      return;
+    }
+    renderPlain(m);
+  }
+
+  // Отправка без перезагрузки
+  form.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const content = (textarea.value || '').trim();
+    if (!content) return;
+    try {
+      const res = await fetch('{{ url_for("api_chat_send") }}', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ content })
+      });
+      const data = await res.json();
+      if (!data.ok) throw new Error(data.error || 'Ошибка');
+      textarea.value = '';
+    } catch (err) {
+      alert('Не удалось отправить: ' + err.message);
+    }
+  });
+
+  // SSE-подписка
+  try {
+    const es = new EventSource('{{ url_for("api_chat_stream") }}');
+    es.onmessage = (ev) => {
+      try { const m = JSON.parse(ev.data); renderMessage(m); } catch(e){}
+    };
+  } catch (e) {
+    console.error('SSE не поддерживается этим браузером.');
+  }
+
+  // Делегируем клики по ссылкам внутри карточек
+  list.addEventListener('click', (ev) => {
+    const a = ev.target.closest('a[href]');
+    if (!a) return;
+    ev.preventDefault();
+    window.location.assign(a.getAttribute('href'));
+  }, { capture: true });
+
+  // Проставляем локальное время и апгрейдим уведомления
+  paintAllServerTimes();
+  upgradeExistingMessages();
+
+  // Если возвращаемся из кеша — перерисовываем
+  window.addEventListener("pageshow", (ev) => {
+    if (ev.persisted) {
+      window.location.reload();
+    }
+  });
+})();
+</script>
+{% endblock %}

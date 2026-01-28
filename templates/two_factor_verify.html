@@ -1,0 +1,26 @@
+{% extends "base.html" %}
+{% block title %}Подтверждение входа{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 420px; margin: 0 auto;">
+  <h2 style="margin-bottom: 1rem;">Подтверждение входа</h2>
+  <p>Введите одноразовый код из приложения-аутентификатора для пользователя <strong>{{ user.username }}</strong>.</p>
+
+  <form method="post" style="margin-top:1rem;">
+    <label for="code">Код (6 цифр):</label>
+    <input type="text"
+           name="code"
+           id="code"
+           class="form-control"
+           style="width: 100%; margin:.5rem 0;"
+           inputmode="numeric"
+           autocomplete="one-time-code">
+    <button type="submit" class="btn btn-primary">Подтвердить</button>
+  </form>
+
+  <p style="margin-top:.75rem; font-size:.9rem; color:#7f8c8d;">
+    Если вы впервые настраиваете 2FA для этого пользователя, убедитесь, что секрет
+    <code>two_factor_secret</code> из БД добавлен в ваше приложение-аутентификатор.
+  </p>
+</div>
+{% endblock %}

@@ -1,0 +1,37 @@
+{% extends "base.html" %}
+{% block title %}Настройки 2FA{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width: 480px; margin: 0 auto;">
+  <h2 style="margin-bottom: 1rem;">Двухфакторная аутентификация</h2>
+
+  <p>Секрет для приложения-аутентификатора:</p>
+  <pre style="padding: .5rem 1rem; background: #f4f6fb; border-radius: 8px; font-size: 1.1rem;">
+{{ user.two_factor_secret }}
+  </pre>
+
+  <p style="margin-top:.5rem; font-size:.9rem;">
+    Добавьте новый аккаунт в приложении (Google Authenticator, Authy и т.п.) и введите код ниже.
+  </p>
+
+  {% if totp_uri %}
+    <p style="font-size:.85rem; color:#7f8c8d;">
+      otpauth URI (опционально для генерации QR-кода):<br>
+      <code style="font-size:.75rem;">{{ totp_uri }}</code>
+    </p>
+  {% endif %}
+
+  <form method="post" style="margin-top:1rem;">
+    <label for="code">Код из приложения (6 цифр):</label>
+    <input type="text" name="code" id="code" class="form-control" style="width: 100%; margin:.5rem 0;" autocomplete="one-time-code">
+
+    {% if not user.two_factor_enabled %}
+      <button type="submit" name="action" value="enable" class="btn btn-primary">Включить 2FA</button>
+    {% else %}
+      <button type="submit" name="action" value="enable" class="btn btn-primary">Проверить код</button>
+      <button type="submit" name="action" value="disable" class="btn btn-secondary" style="margin-left:.5rem;">Отключить 2FA</button>
+      <p style="margin-top:.5rem; font-size:.9rem; color:#27ae60;">Сейчас 2FA включена для этого аккаунта.</p>
+    {% endif %}
+  </form>
+</div>
+{% endblock %}

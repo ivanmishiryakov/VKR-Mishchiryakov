@@ -1,0 +1,33 @@
+{% extends "base.html" %}
+{% block title %}Регистрация — BlockVote{% endblock %}
+{% block content %}
+<div style="max-width: 480px; margin: 0 auto;">
+  <div class="card" style="padding: 2rem 2.25rem;">
+    <h2 style="text-align:center; margin: 0 0 1.5rem 0;">Регистрация</h2>
+
+    <form method="POST" class="form-row" novalidate style="display:flex; flex-direction:column; gap:1rem;">
+      <div>
+        <label style="font-weight:600; display:block; margin-bottom:.35rem;">Имя пользователя:</label>
+        <input class="input" type="text" name="username" placeholder="Придумайте логин" autocomplete="username" required>
+      </div>
+
+      <div>
+        <label style="font-weight:600; display:block; margin-bottom:.35rem;">Пароль:</label>
+        <input class="input" type="password" name="password" placeholder="Минимум 8 символов" autocomplete="new-password" required>
+      </div>
+
+      <div>
+        <label style="font-weight:600; display:block; margin-bottom:.35rem;">Подтвердите пароль:</label>
+        <input class="input" type="password" name="confirm" placeholder="Повторите пароль" autocomplete="new-password" required>
+      </div>
+
+      <button class="btn btn-primary" type="submit" style="width:100%; margin-top:.5rem; height:48px; font-size:1rem;">Зарегистрироваться</button>
+    </form>
+
+    <div style="text-align:center; margin-top:1.2rem; color:#556;">
+      Уже есть аккаунт?
+      <a href="{{ url_for('login') }}" style="color:#2980b9; text-decoration:none; font-weight:600;">Войдите</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,30 @@
+{% extends "base.html" %}
+{% block title %}Подключение 2FA{% endblock %}
+
+{% block content %}
+<div class="card" style="max-width:680px; margin: 1.5rem auto; padding: 1.5rem;">
+  <h2>Настройка двухфакторной аутентификации</h2>
+  <p>Сканируйте QR-код в приложении-аутентификаторе (Google Authenticator, Authy и т. п.).</p>
+
+  <div style="display:flex; gap:1.5rem; align-items:center; flex-wrap:wrap;">
+    <div style="min-width:220px;">
+      <img src="{{ qr_data_url }}" alt="QR для 2FA" style="width:240px; height:240px; border-radius:8px; box-shadow:0 6px 20px rgba(0,0,0,0.12);">
+    </div>
+    <div style="flex:1; min-width:280px;">
+      <p><strong>Пользователь:</strong> {{ user.username }}</p>
+      <p><strong>Секрет (на случай ручного ввода):</strong></p>
+      <pre style="padding:.5rem; background:#f4f6fb; border-radius:6px;">{{ user.two_factor_secret }}</pre>
+
+      <p style="margin-top:.75rem;">Если приложение спрашивает тип — выберите <strong>TOTP (на основе времени)</strong>. Коды обновляются каждые 30 секунд.</p>
+
+      <form method="get" action="{{ url_for('login') }}">
+        <button class="btn btn-primary" type="submit">Перейти к входу</button>
+      </form>
+    </div>
+  </div>
+
+  <p style="margin-top:1rem; color:#7f8c8d;">
+    Важно: этот QR/секрет показывается только один раз. Затем вы будете входить по паре «логин/пароль» + код из приложения.
+  </p>
+</div>
+{% endblock %}

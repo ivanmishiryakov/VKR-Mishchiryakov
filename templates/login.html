@@ -1,0 +1,28 @@
+{% extends "base.html" %}
+{% block title %}Вход — BlockVote{% endblock %}
+{% block content %}
+<div style="max-width: 460px; margin: 0 auto;">
+  <div class="card" style="padding: 2rem 2.25rem;">
+    <h2 style="text-align:center; margin: 0 0 1.5rem 0;">Вход в систему</h2>
+
+    <form method="POST" class="form-row" novalidate style="display:flex; flex-direction:column; gap:1rem;">
+      <div>
+        <label style="font-weight:600; display:block; margin-bottom:.35rem;">Имя пользователя:</label>
+        <input class="input" type="text" name="username" placeholder="Ваш логин" autocomplete="username" required>
+      </div>
+
+      <div>
+        <label style="font-weight:600; display:block; margin-bottom:.35rem;">Пароль:</label>
+        <input class="input" type="password" name="password" placeholder="Ваш пароль" autocomplete="current-password" required>
+      </div>
+
+      <button class="btn btn-primary" type="submit" style="width:100%; margin-top:.5rem; height:48px; font-size:1rem;">Войти</button>
+    </form>
+
+    <div style="text-align:center; margin-top:1.2rem; color:#556;">
+      Нет аккаунта?
+      <a href="{{ url_for('register') }}" style="color:#2980b9; text-decoration:none; font-weight:600;">Зарегистрируйтесь</a>
+    </div>
+  </div>
+</div>
+{% endblock %}

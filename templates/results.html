@@ -1,0 +1,87 @@
+{% extends "base.html" %}
+{% block title %}Результаты — {{ voting.title }}{% endblock %}
+{% block content %}
+
+<div class="card card-header">
+  <h2>{{ voting.title }}</h2>
+  {% if voting.is_active %}
+    <span class="badge badge-info">Активно</span>
+  {% else %}
+    <span class="badge badge-secondary">Закрыто</span>
+  {% endif %}
+</div>
+
+<!-- Дублируем таймер и тут, чтобы было понятно, когда голосование шло/заканчивается -->
+<div class="card">
+  <h3 style="margin-bottom:.6rem;">Статус голосования</h3>
+  <div data-timer="voting"
+       data-now="{{ now_epoch }}"
+       data-start="{{ meta.start_ts|int }}"
+       data-end="{{ meta.end_ts|int }}"
+       class="card" style="margin:0; padding:.7rem .9rem;">
+    <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+      <div><strong>Статус:</strong> <span data-role="status">—</span></div>
+      <div><strong>Начнётся через:</strong> <span data-role="starts-in">—</span></div>
+      <div><strong>До конца:</strong> <span data-role="ends-in">—</span></div>
+    </div>
+    <div style="margin-top:.4rem;color:#666;">
+      Начало: <span data-role="start-abs">—</span> • Окончание: <span data-role="end-abs">—</span>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Итоги</h3>
+  {% set total = 0 %}
+  {% for k,v in tallies.items() %}{% set total = total + v %}{% endfor %}
+
+  <div class="form-row">
+    {% for opt, cnt in tallies.items() %}
+      {% set pct = (cnt * 100 / (total if total>0 else 1))|round(1) %}
+      <div>
+        <div class="card-header" style="justify-content:space-between;">
+          <div><strong>{{ opt }}</strong></div>
+          <div>{{ cnt }} / {{ total }} ({{ pct }}%)</div>
+        </div>
+        <div style="height:10px;background:#eef2ff;border-radius:999px;overflow:hidden;">
+          <div style="height:10px;background:#667eea;width:{{ pct }}%;"></div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Журнал голосов</h3>
+  <table class="table">
+    <thead>
+      <tr>
+        <th>Когда</th>
+        <th>Пользователь</th>
+        <th>Кошелёк</th>
+        <th>Выбор</th>
+        <th>TX Hash</th>
+      </tr>
+    </thead>
+    <tbody>
+      {% for v in votes %}
+        {% set u = users.get(v.voter_id) %}
+        <tr>
+          <td>
+            {% if v.timestamp %}
+              {{ (v.timestamp + timedelta(hours=3)).strftime('%Y-%m-%d %H:%M:%S') }}
+            {% else %}—{% endif %}
+          </td>
+          <td>{{ u.username if u else ('user ' ~ v.voter_id) }}</td>
+          <td><code title="{{ u.wallet if u else '' }}">{{ (u.wallet[:10] ~ '…' ~ u.wallet[-6:]) if u else '—' }}</code></td>
+          <td>{{ v.choice }}</td>
+          <td><code>{{ v.tx_hash[:16] }}…</code></td>
+        </tr>
+      {% else %}
+        <tr><td colspan="5" style="color:#666;">Пока никто не голосовал.</td></tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+
+{% endblock %}

@@ -1,0 +1,91 @@
+{% extends "base.html" %}
+{% block title %}Создать голосование — BlockVote{% endblock %}
+{% block content %}
+<div class="card" style="max-width:900px;margin:0 auto;">
+  <h2 style="margin-bottom:1rem;">Создать голосование</h2>
+  <form id="createForm" method="POST" action="{{ url_for('create_voting') }}">
+    <div style="display:grid;gap:1rem;grid-template-columns:1fr;">
+      <div>
+        <label for="title">Название</label>
+        <input id="title" name="title" type="text" required
+               style="width:100%;padding:.75rem;border:1px solid #e0e0e0;border-radius:10px;">
+      </div>
+
+      <div>
+        <label for="description">Описание</label>
+        <textarea id="description" name="description" rows="3"
+                  style="width:100%;padding:.75rem;border:1px solid #e0e0e0;border-radius:10px;"></textarea>
+      </div>
+
+      <div>
+        <label for="options">Варианты (по одному на строку)</label>
+        <textarea id="options" name="options" rows="6" required
+                  placeholder="Да&#10;Нет&#10;Воздержусь"
+                  style="width:100%;padding:.75rem;border:1px solid #e0e0e0;border-radius:10px;"></textarea>
+      </div>
+
+      <div class="card" style="padding:1rem;background:#f8fbff;">
+        <h3 style="margin-bottom:.75rem;">Тип смарт-контракта</h3>
+        <div style="display:flex;gap:1rem;flex-wrap:wrap;align-items:center;">
+          <label style="display:flex;gap:.5rem;align-items:center;">
+            <input type="radio" name="contract_type" value="base" checked> Обычный
+          </label>
+          <label style="display:flex;gap:.5rem;align-items:center;">
+            <input type="radio" name="contract_type" value="timed"> По времени
+          </label>
+        </div>
+
+        <div id="timedFields" style="display:none;margin-top:1rem;gap:1rem;">
+          <div style="margin-bottom:.75rem;">
+            <label for="start_local">Начало </label>
+            <input id="start_local" type="datetime-local"
+                   style="width:100%;padding:.6rem;border:1px solid #e0e0e0;border-radius:10px;">
+          </div>
+          <div>
+            <label for="end_local">Окончание </label>
+            <input id="end_local" type="datetime-local"
+                   style="width:100%;padding:.6rem;border:1px solid #e0e0e0;border-radius:10px;">
+          </div>
+          <input type="hidden" name="start_ts" id="start_ts">
+          <input type="hidden" name="end_ts" id="end_ts">
+          <p style="color:#666;margin-top:.5rem;">Если пусто, ограничения по времени не применяются.</p>
+        </div>
+      </div>
+
+      <div style="display:flex;gap:.75rem;flex-wrap:wrap;">
+        <button class="btn btn-success" type="submit">Создать</button>
+        <a class="btn btn-secondary" href="{{ url_for('all_votings') }}">Назад</a>
+      </div>
+    </div>
+  </form>
+</div>
+
+<script>
+  const typeRadios = document.querySelectorAll('input[name="contract_type"]');
+  const timedFields = document.getElementById('timedFields');
+  const form = document.getElementById('createForm');
+  const startLocal = document.getElementById('start_local');
+  const endLocal = document.getElementById('end_local');
+  const startTs = document.getElementById('start_ts');
+  const endTs = document.getElementById('end_ts');
+
+  function toggleTimed() {
+    const val = document.querySelector('input[name="contract_type"]:checked').value;
+    timedFields.style.display = val === 'timed' ? 'block' : 'none';
+  }
+  typeRadios.forEach(r => r.addEventListener('change', toggleTimed));
+  toggleTimed();
+
+  form.addEventListener('submit', (e) => {
+    if (document.querySelector('input[name="contract_type"]:checked').value === 'timed') {
+      const toUnix = (input) => {
+        if (!input.value) return '';
+        const dt = new Date(input.value);
+        return Math.floor(dt.getTime() / 1000);
+      };
+      startTs.value = toUnix(startLocal);
+      endTs.value = toUnix(endLocal);
+    }
+  });
+</script>
+{% endblock %}

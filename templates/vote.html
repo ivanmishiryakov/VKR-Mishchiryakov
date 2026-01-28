@@ -1,0 +1,139 @@
+{% extends "base.html" %}
+{% block title %}Голосование — {{ voting.title }}{% endblock %}
+{% block content %}
+<div class="card card-header">
+  <h2>{{ voting.title }}</h2>
+  {% if voting.is_active %}
+    <span class="badge badge-info">Активно</span>
+  {% else %}
+    <span class="badge badge-secondary">Закрыто</span>
+  {% endif %}
+</div>
+
+{% if voting.description %}
+  <div class="card"><p style="margin:0;color:#555;">{{ voting.description }}</p></div>
+{% endif %}
+
+<div class="card">
+  <h3 style="margin-bottom:.6rem;">Статус голосования</h3>
+  <div data-timer="voting" id="votingTimer"
+       data-now="{{ now_epoch }}"
+       data-start="{{ meta.start_ts|int }}"
+       data-end="{{ meta.end_ts|int }}"
+       class="card" style="margin:0; padding:.7rem .9rem;">
+    <div style="display:flex;gap:1rem;flex-wrap:wrap;">
+      <div><strong>Статус:</strong> <span data-role="status">—</span></div>
+      <div><strong>Начнётся через:</strong> <span data-role="starts-in">—</span></div>
+      <div><strong>До конца:</strong> <span data-role="ends-in">—</span></div>
+    </div>
+    <div style="margin-top:.4rem;color:#666;">
+      Начало: <span data-role="start-abs">—</span>
+      {% if meta.end_ts %} • Окончание: <span data-role="end-abs">—</span>{% endif %}
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <h3>Проголосовать</h3>
+  <form id="voteForm" method="POST" action="{{ url_for('vote', voting_id=voting.id) }}">
+    <div class="form-row" style="margin: .75rem 0 1rem 0;">
+      {% for opt in options %}
+        <label class="card" style="margin:0; padding:.5rem .75rem; display:flex; align-items:center; gap:.6rem;">
+          <input type="radio" name="choice" value="{{ opt }}" required>
+          <span>{{ opt }}</span>
+        </label>
+      {% endfor %}
+    </div>
+    <div class="form-actions" style="display:flex; gap:.6rem; flex-wrap:wrap;">
+      <button id="voteSubmit" class="btn btn-primary" type="submit">Отправить голос</button>
+      {% if current_user.id == voting.creator_id and voting.is_active %}
+        <form method="POST" action="{{ url_for('close_voting', voting_id=voting.id) }}">
+          <button class="btn btn-warning" type="submit">Закрыть голосование</button>
+        </form>
+      {% endif %}
+      <a class="btn btn-secondary" href="{{ url_for('all_votings') }}">Назад</a>
+    </div>
+  </form>
+</div>
+
+<div class="card">
+  <h3 style="margin-bottom:1rem;">Текущие результаты</h3>
+  <div class="form-row">
+    {% set total = 0 %}
+    {% for k,v in tallies.items() %}{% set total = total + v %}{% endfor %}
+    {% for opt, cnt in tallies.items() %}
+      {% set pct = (cnt * 100 / (total if total>0 else 1))|round(1) %}
+      <div>
+        <div class="card-header" style="justify-content:space-between;">
+          <div><strong>{{ opt }}</strong></div>
+          <div>{{ cnt }} / {{ total }} ({{ pct }}%)</div>
+        </div>
+        <div style="height:10px;background:#eef2ff;border-radius:999px;overflow:hidden;">
+          <div style="height:10px;background:#667eea;width:{{ pct }}%;"></div>
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+</div>
+
+<script>
+(function(){
+  const pad = n => String(n).padStart(2,'0');
+  function fmtAbs(sec){
+    const n = Number(sec);
+    if(!Number.isFinite(n) || n<=0) return '—';
+    const d = new Date(n*1000);
+    return `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}:${pad(d.getSeconds())}`;
+  }
+  function fmtLeft(sec){
+    if(sec==null) return '—';
+    if(sec<=0) return '0 сек.';
+    const d=Math.floor(sec/86400); sec-=d*86400;
+    const h=Math.floor(sec/3600); sec-=h*3600;
+    const m=Math.floor(sec/60);   sec-=m*60;
+    const s=Math.floor(sec);
+    const a=[]; if(d) a.push(`${d} д`); if(h) a.push(`${h} ч`); if(m) a.push(`${m} мин`); a.push(`${s} сек`);
+    return a.join(' ');
+  }
+  function bind(root){
+    let now = Number(root.getAttribute('data-now')) || Math.floor(Date.now()/1000);
+    const start = Number(root.getAttribute('data-start'))||0;
+    const end   = Number(root.getAttribute('data-end'))||0;
+
+    const elStatus   = root.querySelector('[data-role="status"]');
+    const elStartsIn = root.querySelector('[data-role="starts-in"]');
+    const elEndsIn   = root.querySelector('[data-role="ends-in"]');
+    const elStartAbs = root.querySelector('[data-role="start-abs"]');
+    const elEndAbs   = root.querySelector('[data-role="end-abs"]');
+
+    if(elStartAbs) elStartAbs.textContent = fmtAbs(start);
+    if(elEndAbs)   elEndAbs.textContent   = fmtAbs(end);
+
+    const submitBtn = document.getElementById('voteSubmit');
+
+    function tick(){
+      now += 1;
+      let status='Идёт', startsIn='—', endsIn='без ограничений', canVote=true;
+
+      if(start || end){
+        if(start && now < start){
+          status='Ещё не началось'; startsIn=fmtLeft(start-now); endsIn=end?'—':'без ограничений'; canVote=false;
+        } else if(end && now >= end){
+          status='Завершено'; startsIn='—'; endsIn='0 сек.'; canVote=false;
+        } else {
+          status='Идёт'; startsIn='—'; endsIn=end?fmtLeft(end-now):'без ограничений'; canVote=true;
+        }
+      }
+
+      if(elStatus)   elStatus.textContent   = status;
+      if(elStartsIn) elStartsIn.textContent = startsIn;
+      if(elEndsIn)   elEndsIn.textContent   = endsIn;
+      if(submitBtn)  submitBtn.disabled     = !canVote;
+    }
+    tick();
+    setInterval(tick,1000);
+  }
+  document.querySelectorAll('[data-timer="voting"]').forEach(bind);
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,550 @@
+{% extends "base.html" %}
+{% block title %}Видеочат — Общая комната{% endblock %}
+{% block content %}
+
+<style>
+  :root { --gap: 1rem; --tile-min: 220px; }
+
+  .vc-shell { display: grid; grid-template-rows: minmax(28vh, 33vh) auto; gap: var(--gap); }
+
+  .vc-stage {
+    position: relative; width: 100%; background: #000; border-radius: 16px;
+    overflow: hidden; box-shadow: 0 12px 30px rgba(0,0,0,.25);
+  }
+  .vc-stage video { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .vc-badge {
+    position: absolute; left: .75rem; bottom: .75rem;
+    background: rgba(0,0,0,.55); color: #fff; font-size: .9rem;
+    padding: .35rem .6rem; border-radius: 8px;
+  }
+
+  .vc-grid {
+    display: grid; grid-template-columns: repeat(auto-fill, minmax(var(--tile-min), 1fr));
+    gap: var(--gap); align-items: stretch;
+  }
+  .vc-tile {
+    position: relative; background: #000; border-radius: 12px; overflow: hidden; aspect-ratio: 16/9;
+    transition: transform .2s ease, box-shadow .2s ease, outline-color .2s ease; outline: 2px solid transparent;
+  }
+  .vc-tile:hover { transform: translateY(-2px); box-shadow: 0 8px 22px rgba(0,0,0,.25); cursor: pointer; outline-color: rgba(102,126,234,.45); }
+  .vc-tile video { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+  .vc-name {
+    position: absolute; left: .5rem; bottom: .5rem;
+    background: rgba(0,0,0,.55); color: #fff; font-size: .85rem;
+    padding: .25rem .5rem; border-radius: 6px;
+  }
+  .vc-focused { outline-color: #6c8cff !important; box-shadow: 0 10px 28px rgba(108,140,255,.35); }
+
+  .avatar-placeholder {
+    position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center;
+    background: linear-gradient(135deg, #667eea33, #764ba233); color: #2c3e50; transition: opacity .2s ease;
+  }
+  .avatar-circle {
+    width: 96px; height: 96px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; font-size: 34px;
+    background: linear-gradient(135deg, #667eea, #764ba2); color: #fff; box-shadow: 0 6px 20px rgba(0,0,0,.25);
+  }
+  .avatar-name { font-size: .95rem; font-weight: 600; color: #334155; }
+  .hidden { opacity: 0; pointer-events: none; }
+
+  .vc-controls { display: flex; gap: .5rem; flex-wrap: wrap; align-items: center; margin-bottom: var(--gap); }
+  .vc-controls .status { margin-left: auto; color: #555; }
+
+  .icon-controls { display: flex; gap: .75rem; align-items: center; }
+  .icon-btn {
+    background: #222; color: #bbb; border: none; border-radius: 50%; width: 48px; height: 48px;
+    display: flex; align-items: center; justify-content: center; cursor: pointer; transition: all .3s ease;
+    box-shadow: 0 2px 8px rgba(0,0,0,.2);
+  }
+  .icon-btn svg { width: 24px; height: 24px; pointer-events: none; }
+  .icon-btn:hover { transform: scale(1.1); }
+
+  .icon-btn.active.camera-on { background: #27ae60; color: #fff; }
+  .icon-btn.camera-off { background: #e74c3c; color: #fff; }
+  .icon-btn.active.mic-on { background: #27ae60; color: #fff; }
+  .icon-btn.mic-off { background: #e74c3c; color: #fff; }
+  .icon-btn.active.screen-on { background: #2980b9; color: #fff; }
+  .icon-btn.request { background: #f39c12; color: #fff; }
+
+  @keyframes speakGlow {
+    0% { box-shadow: 0 0 0 0 rgba(39,174,96,.6); }
+    70% { box-shadow: 0 0 0 12px rgba(39,174,96,0); }
+    100% { box-shadow: 0 0 0 0 rgba(39,174,96,0); }
+  }
+  .talking { outline-color: #27ae60 !important; animation: speakGlow 1.2s ease-out infinite; }
+
+  @keyframes micPulse { 0%{transform:scale(1)} 50%{transform:scale(1.12)} 100%{transform:scale(1)} }
+  .mic-pulsing { animation: micPulse .9s ease-in-out infinite; }
+</style>
+
+<div class="card card-header">
+  <h2>🎥 Видеочат </h2>
+  <div style="font-size:.95rem;color:#555;"></div>
+</div>
+
+<div class="card">
+  <div class="vc-controls">
+    <button class="btn btn-primary" id="btnEnter">Войти</button>
+    <button class="btn btn-warning" id="btnLeave" disabled>Выйти</button>
+
+    <div class="icon-controls">
+      <button class="icon-btn camera-off" id="btnCam" title="Камера">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M17 10.5V7c0-1.1-.9-2-2-2H5C3.9 5 3 5.9 3 7v10c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2v-3.5l4 4v-11l-4 4z"/></svg>
+      </button>
+      <button class="icon-btn mic-off" id="btnMic" title="Микрофон">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 14c1.66 0 3-1.34 3-3V5c0-1.66-1.34-3-3-3s-3 1.34-3 3v6c1.66 0 3 1.34 3 3z"/><path d="M19 11c0 3.31-2.69 6-6 6s-6-2.69-6-6H5c0 3.87 3.13 7 7 7v3h2v-3c3.87 0 7-3.13 7-7h-2z"/></svg>
+      </button>
+      <button class="icon-btn" id="btnScreen" title="Делиться экраном">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M20 3H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h7v2H8v2h8v-2h-3v-2h7c1.1 0 2-.9 2-2V5c0-1.1-.9-2-2-2z"/></svg>
+      </button>
+      <button class="icon-btn" id="btnRetryMedia" title="Запросить доступ">
+        <svg viewBox="0 0 24 24" fill="currentColor"><path d="M12 4V1L8 5l4 4V6c3.31 0 6 2.69 6 6 0 1.11-.3 2.16-.84 3.06l1.46 1.46C19.46 15.08 20 13.59 20 12c0-4.42-3.58-8-8-8zm-6.63.5L4 5.87l1.64 1.64C5.23 8.29 5 9.13 5 10c0 4.42 3.58 8 8 8v3l4-4-4-4v3c-3.31 0-6-2.69-6-6 0-.52.07-1.02.19-1.5z"/></svg>
+      </button>
+    </div>
+
+    <span class="status" id="status">Готов</span>
+  </div>
+
+  <div class="vc-shell">
+    <div class="vc-stage" id="stage">
+      <video id="stageVideo" autoplay playsinline muted></video>
+      <div class="avatar-placeholder" id="stageAvatar">
+        <div class="avatar-circle" id="stageInitials">U</div>
+        <div class="avatar-name" id="stageName">{{ current_user.username }}</div>
+      </div>
+      <div class="vc-badge" id="stageBadge">Вы</div>
+    </div>
+    <div class="vc-grid" id="grid"></div>
+  </div>
+</div>
+
+<script>
+(function(){
+  const $ = s => document.querySelector(s);
+  const btnEnter = $('#btnEnter'), btnLeave = $('#btnLeave');
+  const btnCam = $('#btnCam'), btnMic = $('#btnMic'), btnScreen = $('#btnScreen'), btnRetryMedia = $('#btnRetryMedia');
+  const statusEl = $('#status');
+  const stageVideo = $('#stageVideo'), stageAvatar = $('#stageAvatar'), stageInitials = $('#stageInitials'), stageName = $('#stageName'), stageBadge = $('#stageBadge');
+  const grid = $('#grid');
+
+  const myName = '{{ current_user.username }}'.trim() || 'Вы';
+
+  let meId = null, localStream = null, pollAbort = null;
+  let screenActive = false, screenStream = null;
+
+  // participants: id -> { id, kind, name, tile, videoEl, avatarEl, labelEl, pc, analyser }
+  const participants = new Map();
+
+  function setStatus(s){ statusEl.textContent = s; }
+  function sleep(ms){ return new Promise(r => setTimeout(r, ms)); }
+
+  function initialsFromName(name){ const p=(name||'').trim().split(/\s+/).filter(Boolean); if(!p.length) return '🙂'; if(p.length===1) return p[0].slice(0,2).toUpperCase(); return (p[0][0]+p[1][0]).toUpperCase(); }
+  function showPlaceholder(avatarEl, videoEl, show){ if(!avatarEl||!videoEl) return; avatarEl.classList.toggle('hidden', !show); }
+
+  // ========== WebAudio VU ==========
+  const audioCtx = (window.AudioContext ? new AudioContext() : null);
+  function attachAnalyserFor(id, stream){
+    if(!audioCtx || !stream) return;
+    const p = participants.get(id);
+    try{
+      const src = audioCtx.createMediaStreamSource(stream);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 1024;
+      src.connect(analyser);
+      p.analyser = analyser;
+    }catch(e){}
+  }
+  function levelFromAnalyser(analyser){
+    if(!analyser) return 0;
+    const arr = new Uint8Array(analyser.fftSize);
+    analyser.getByteTimeDomainData(arr);
+    let sum=0; for(let i=0;i<arr.length;i++){ const v=(arr[i]-128)/128; sum+=v*v; }
+    return Math.sqrt(sum/arr.length);
+  }
+  function startVUloop(){
+    function tick(){
+      for(const [,p] of participants){
+        const lvl = levelFromAnalyser(p.analyser);
+        const talking = lvl > 0.06;
+        p.tile.classList.toggle('talking', talking);
+        if(p.id==='me'){ btnMic.classList.toggle('mic-pulsing', talking && btnMic.classList.contains('mic-on')); }
+      }
+      requestAnimationFrame(tick);
+    }
+    requestAnimationFrame(tick);
+  }
+
+  // ========== UI Tiles ==========
+  function createTile(id, name, kind){
+    const tile = document.createElement('div'); tile.className='vc-tile'; tile.dataset.pid=id;
+    const video = document.createElement('video'); video.autoplay=true; video.playsInline=true; if(kind==='me') video.muted=true;
+    const avatar = document.createElement('div'); avatar.className='avatar-placeholder';
+    const circle = document.createElement('div'); circle.className='avatar-circle'; circle.textContent=initialsFromName(name);
+    const nm = document.createElement('div'); nm.className='avatar-name'; nm.textContent=name;
+    avatar.appendChild(circle); avatar.appendChild(nm);
+    const label = document.createElement('div'); label.className='vc-name'; label.textContent=name;
+    tile.appendChild(video); tile.appendChild(avatar); tile.appendChild(label);
+    grid.appendChild(tile);
+    tile.addEventListener('click', ()=> setMain(id));
+    const obj = { id, kind, name, tile, videoEl: video, avatarEl: avatar, labelEl: label, pc: null, analyser: null };
+    participants.set(id, obj);
+    showPlaceholder(avatar, video, true);
+    return obj;
+  }
+  function ensureSelf(){ if(!participants.has('me')){ createTile('me', myName, 'me'); setMain('me'); } return participants.get('me'); }
+  function setMain(id){
+    const p = participants.get(id); if(!p) return;
+    for(const [,o] of participants) o.tile.classList.remove('vc-focused'); p.tile.classList.add('vc-focused');
+    stageName.textContent = p.name; stageInitials.textContent = initialsFromName(p.name);
+    stageBadge.textContent = (p.kind==='me') ? 'Вы' : `Пользователь #${p.id}`;
+    const s = p.videoEl.srcObject || null;
+    stageVideo.srcObject = s; showPlaceholder(stageAvatar, stageVideo, !s);
+  }
+  function refreshStageIf(id){ const cur = [...participants.values()].find(o=>o.tile.classList.contains('vc-focused')); if(cur && String(cur.id)===String(id)) setMain(id); }
+
+  // ========== Media ==========
+  async function tryGetMedia(){
+    const constraints = { video:{ facingMode:'user' }, audio:{ echoCancellation:true, noiseSuppression:true } };
+    try{
+      const s = await navigator.mediaDevices.getUserMedia(constraints); return s;
+    } catch(e){ showPlaceholder(stageAvatar, stageVideo, true); return null; }
+  }
+
+  // ========== WebRTC / signaling ==========
+  const pcConfig = { iceServers: [] };
+
+  function createPeerConnection(peerId){
+    const peer = participants.get(peerId);
+    const pc = new RTCPeerConnection(pcConfig);
+    // добавить локальные треки (камера/микрофон)
+    if(localStream) localStream.getTracks().forEach(t => pc.addTrack(t, localStream));
+
+    pc.ontrack = (ev)=>{
+      const stream = ev.streams[0];
+      peer.videoEl.srcObject = stream;
+      showPlaceholder(peer.avatarEl, peer.videoEl, false);
+      attachAnalyserFor(peerId, stream);
+      refreshStageIf(peerId);
+    };
+
+    pc.onicecandidate = async (ev)=>{
+      if(ev.candidate && meId!=null){
+        try{
+          await fetch(`/webrtc/global/send/${peerId}`, {
+            method:'POST', headers:{'Content-Type':'application/json'},
+            body: JSON.stringify({ from: meId, type:'candidate', data: ev.candidate })
+          });
+        }catch(_){}
+      }
+    };
+
+    pc.onconnectionstatechange = ()=>{
+      if(['failed','disconnected','closed'].includes(pc.connectionState)){
+        showPlaceholder(peer.avatarEl, peer.videoEl, true);
+        refreshStageIf(peerId);
+      }
+    };
+
+    peer.pc = pc; return pc;
+  }
+
+  async function connectToPeer(peerId){
+    let peer = participants.get(peerId);
+    if(!peer) peer = createTile(peerId, `Пользователь #${peerId}`, 'peer');
+    if(!peer.pc) createPeerConnection(peerId);
+    if(meId < peerId){
+      const offer = await peer.pc.createOffer({ offerToReceiveAudio:true, offerToReceiveVideo:true });
+      await peer.pc.setLocalDescription(offer);
+      await fetch(`/webrtc/global/send/${peerId}`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ from: meId, type:'offer', data: offer })
+      });
+    }
+  }
+
+  async function handleSignal(msg){
+    const from = msg.from; if(from==null || from===meId) return;
+    const type = msg.type, data = msg.data;
+
+    if(type==='peer_left'){
+      const p = participants.get(from);
+      try{ p?.pc?.close(); }catch(_){}
+      p?.tile?.remove();
+      participants.delete(from);
+      const focused = document.querySelector('.vc-tile.vc-focused'); if(!focused) setMain('me');
+      return;
+    }
+
+    if(type==='peer_joined'){ await connectToPeer(from); return; }
+
+    let peer = participants.get(from);
+    if(!peer) peer = createTile(from, `Пользователь #${from}`, 'peer');
+    if(!peer.pc) createPeerConnection(from);
+
+    if(type==='offer'){
+      await peer.pc.setRemoteDescription(new RTCSessionDescription(data));
+      const answer = await peer.pc.createAnswer();
+      await peer.pc.setLocalDescription(answer);
+      await fetch(`/webrtc/global/send/${from}`, {
+        method:'POST', headers:{'Content-Type':'application/json'},
+        body: JSON.stringify({ from: meId, type:'answer', data: answer })
+      });
+    } else if(type==='answer'){
+      await peer.pc.setRemoteDescription(new RTCSessionDescription(data));
+    } else if(type==='candidate'){
+      try{ await peer.pc.addIceCandidate(new RTCIceCandidate(data)); }catch(_){}
+    }
+  }
+
+  async function startPolling(){
+    if(pollAbort) pollAbort.abort();
+    pollAbort = new AbortController();
+    while(meId!=null){
+      try{
+        const res = await fetch(`/webrtc/global/poll/${meId}`, { signal: pollAbort.signal, cache:'no-store' });
+        const ct = res.headers.get('content-type')||''; if(!ct.includes('application/json')) throw new Error('bad content-type');
+        const payload = await res.json();
+        if(payload?.ok && Array.isArray(payload.messages)){ for(const m of payload.messages) await handleSignal(m); }
+      }catch(_){ setStatus('Сигналинг: переподключение…'); await sleep(500); }
+    }
+  }
+
+  // ========== Enter / Leave ==========
+  async function enterRoom(){
+    btnEnter.disabled = true;
+    ensureSelf(); setMain('me');
+    try{
+      const reg = await fetch('/webrtc/global/register', { method:'POST' });
+      const data = await reg.json().catch(()=>null);
+      if(!data?.ok) throw new Error('register_failed');
+      meId = data.client_id;
+
+      localStream = await tryGetMedia();
+      const me = participants.get('me');
+      if(localStream){
+        me.videoEl.srcObject = localStream;
+        showPlaceholder(me.avatarEl, me.videoEl, false);
+        attachAnalyserFor('me', localStream);
+        if(audioCtx && audioCtx.state==='suspended'){ try{ await audioCtx.resume(); }catch(_){} }
+        startVUloop();
+      } else {
+        me.videoEl.srcObject = null; showPlaceholder(me.avatarEl, me.videoEl, true);
+      }
+      setMain('me');
+
+      for(const pid of data.peers) await connectToPeer(pid);
+      startPolling();
+
+      setTimeout(()=> btnLeave.disabled=false, 250);
+      setStatus('В комнате');
+    }catch(_){
+      btnEnter.disabled=false; setStatus('Ошибка входа');
+    }
+  }
+
+  async function leaveRoom(){
+    btnLeave.disabled = true;
+    try{ if(pollAbort){ pollAbort.abort(); pollAbort=null; } if(meId!=null) await fetch(`/webrtc/global/leave/${meId}`, { method:'POST' }); }catch(_){}
+    for(const [,p] of participants){ try{ p.pc?.close(); }catch(_){} p.tile?.remove(); }
+    participants.clear(); meId=null;
+
+    // сброс локальных потоков
+    if(localStream){ localStream.getTracks().forEach(t=>t.stop()); localStream=null; }
+    if(screenStream){ screenStream.getTracks().forEach(t=>t.stop()); screenStream=null; screenActive=false; btnScreen.classList.remove('active','screen-on'); }
+
+    stageVideo.srcObject=null; stageName.textContent=myName; stageInitials.textContent=initialsFromName(myName);
+    stageBadge.textContent='Вы'; showPlaceholder(stageAvatar, stageVideo, true);
+
+    btnCam.classList.remove('active','camera-on'); btnCam.classList.add('camera-off');
+    btnMic.classList.remove('active','mic-on','mic-pulsing'); btnMic.classList.add('mic-off');
+
+    btnEnter.disabled=false; setStatus('Готов');
+  }
+
+  // ========== Buttons ==========
+  btnEnter.addEventListener('click', enterRoom);
+  btnLeave.addEventListener('click', leaveRoom);
+
+  btnRetryMedia.addEventListener('click', async ()=>{
+    btnRetryMedia.classList.add('request');
+    const s = await tryGetMedia();
+    if(s){
+      localStream = s;
+      const me = ensureSelf();
+      me.videoEl.srcObject = s; showPlaceholder(me.avatarEl, me.videoEl, false);
+      attachAnalyserFor('me', s);
+      // прокинем треки во все PC
+      for(const [,p] of participants) if(p.pc){
+        for(const track of localStream.getTracks()){
+          const sender = p.pc.getSenders().find(ss=> ss.track && ss.track.kind===track.kind);
+          if(sender) await sender.replaceTrack(track); else p.pc.addTrack(track, localStream);
+        }
+      }
+      refreshStageIf('me');
+    }
+    btnRetryMedia.classList.remove('request');
+  });
+
+  btnCam.addEventListener('click', async ()=>{
+    const me = ensureSelf();
+    if(!localStream){
+      const s = await tryGetMedia(); if(!s) return;
+      localStream=s; me.videoEl.srcObject=s; showPlaceholder(me.avatarEl, me.videoEl, false);
+      attachAnalyserFor('me', s);
+      for(const [,p] of participants) if(p.pc){
+        for(const track of localStream.getTracks()){
+          const sender = p.pc.getSenders().find(ss=> ss.track && ss.track.kind===track.kind);
+          if(sender) await sender.replaceTrack(track); else p.pc.addTrack(track, localStream);
+        }
+      }
+      btnCam.classList.add('active','camera-on'); btnCam.classList.remove('camera-off');
+      refreshStageIf('me'); return;
+    }
+    const v = localStream.getVideoTracks()[0]; if(!v) return;
+    v.enabled = !v.enabled;
+    showPlaceholder(me.avatarEl, me.videoEl, !v.enabled);
+    if(v.enabled){ btnCam.classList.add('active','camera-on'); btnCam.classList.remove('camera-off'); }
+    else { btnCam.classList.remove('active','camera-on'); btnCam.classList.add('camera-off'); }
+    refreshStageIf('me');
+  });
+
+  btnMic.addEventListener('click', async ()=>{
+    const me = ensureSelf();
+    if(!localStream){
+      const s = await tryGetMedia(); if(!s) return;
+      localStream=s; me.videoEl.srcObject=s; showPlaceholder(me.avatarEl, me.videoEl, false);
+      attachAnalyserFor('me', s);
+      for(const [,p] of participants) if(p.pc){
+        for(const track of localStream.getTracks()){
+          const sender = p.pc.getSenders().find(ss=> ss.track && ss.track.kind===track.kind);
+          if(sender) await sender.replaceTrack(track); else p.pc.addTrack(track, localStream);
+        }
+      }
+      btnMic.classList.add('active','mic-on'); btnMic.classList.remove('mic-off'); return;
+    }
+    const a = localStream.getAudioTracks()[0]; if(!a) return;
+    a.enabled = !a.enabled;
+    if(a.enabled){ btnMic.classList.add('active','mic-on'); btnMic.classList.remove('mic-off'); }
+    else { btnMic.classList.remove('active','mic-on','mic-pulsing'); btnMic.classList.add('mic-off'); }
+  });
+
+  // Демонстрация экрана: ТУТ нормальный тумблер + возврат камеры всем пирами
+  btnScreen.addEventListener('click', async ()=>{
+    const me = ensureSelf();
+    // если уже активна — выключаем и возвращаем камеру
+    if(screenActive && screenStream){
+      screenStream.getTracks().forEach(t=>t.stop());
+      screenActive = false; btnScreen.classList.remove('active','screen-on');
+      if(localStream && localStream.getVideoTracks()[0]){
+        const camTrack = localStream.getVideoTracks()[0];
+        for(const [,p] of participants) if(p.pc){
+          const sender = p.pc.getSenders().find(s=>s.track && s.track.kind==='video');
+          if(sender) await sender.replaceTrack(camTrack);
+        }
+        me.videoEl.srcObject = localStream; showPlaceholder(me.avatarEl, me.videoEl, false); refreshStageIf('me');
+      } else {
+        me.videoEl.srcObject = null; showPlaceholder(me.avatarEl, me.videoEl, true); refreshStageIf('me');
+      }
+      return;
+    }
+    // включаем
+    try{
+      screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      const track = screenStream.getVideoTracks()[0];
+      screenActive = true; btnScreen.classList.add('active','screen-on');
+      for(const [,p] of participants) if(p.pc){
+        const sender = p.pc.getSenders().find(s=>s.track && s.track.kind==='video');
+        if(sender) await sender.replaceTrack(track);
+      }
+      me.videoEl.srcObject = screenStream; showPlaceholder(me.avatarEl, me.videoEl, false); refreshStageIf('me');
+      track.onended = async ()=>{
+        // автозавершение → вернуть камеру
+        screenActive = false; btnScreen.classList.remove('active','screen-on');
+        if(localStream && localStream.getVideoTracks()[0]){
+          const camTrack = localStream.getVideoTracks()[0];
+          for(const [,p] of participants) if(p.pc){
+            const sender = p.pc.getSenders().find(s=>s.track && s.track.kind==='video');
+            if(sender) await sender.replaceTrack(camTrack);
+          }
+          me.videoEl.srcObject = localStream; showPlaceholder(me.avatarEl, me.videoEl, false); refreshStageIf('me');
+        } else {
+          me.videoEl.srcObject = null; showPlaceholder(me.avatarEl, me.videoEl, true); refreshStageIf('me');
+        }
+      };
+    }catch(e){
+      console.warn('Screen share error:', e);
+      btnScreen.classList.remove('active','screen-on'); screenActive=false;
+    }
+  });
+
+  window.addEventListener('beforeunload', ()=>{ if(meId!=null) navigator.sendBeacon(`/webrtc/global/leave/${meId}`); });
+
+  // старт: отрисуем себя, фокус на себя
+  ensureSelf(); setMain('me');
+
+  // минимальная обвязка входа/сигналинга — да, именно здесь:
+  async function startPolling(){
+    if(pollAbort) pollAbort.abort();
+    pollAbort = new AbortController();
+    while(meId!=null){
+      try{
+        const res = await fetch(`/webrtc/global/poll/${meId}`, { signal: pollAbort.signal, cache:'no-store' });
+        const ct = res.headers.get('content-type')||''; if(!ct.includes('application/json')) throw new Error('bad content-type');
+        const payload = await res.json();
+        if(payload?.ok && Array.isArray(payload.messages)){ for(const m of payload.messages) await handleSignal(m); }
+      }catch(_){ setStatus('Сигналинг: переподключение…'); await sleep(500); }
+    }
+  }
+
+  // перегружаю enter/leave сюда, чтобы всё было в одном месте
+  async function enterRoom(){
+    btnEnter.disabled = true; ensureSelf(); setMain('me');
+    try{
+      const reg = await fetch('/webrtc/global/register', { method:'POST' });
+      const data = await reg.json().catch(()=>null);
+      if(!data?.ok) throw new Error('register_failed');
+      meId = data.client_id;
+
+      localStream = await tryGetMedia();
+      const me = participants.get('me');
+      if(localStream){
+        me.videoEl.srcObject = localStream; showPlaceholder(me.avatarEl, me.videoEl, false);
+        attachAnalyserFor('me', localStream);
+        if(audioCtx && audioCtx.state==='suspended'){ try{ await audioCtx.resume(); }catch(_){} }
+        startVUloop();
+      } else { me.videoEl.srcObject = null; showPlaceholder(me.avatarEl, me.videoEl, true); }
+      setMain('me');
+
+      for(const pid of data.peers) await connectToPeer(pid);
+      startPolling();
+
+      setTimeout(()=> btnLeave.disabled=false, 250);
+      setStatus('В комнате');
+    }catch(_){ btnEnter.disabled=false; setStatus('Ошибка входа'); }
+  }
+  async function leaveRoom(){
+    btnLeave.disabled = true;
+    try{ if(pollAbort){ pollAbort.abort(); pollAbort=null; } if(meId!=null) await fetch(`/webrtc/global/leave/${meId}`, { method:'POST' }); }catch(_){}
+    for(const [,p] of participants){ try{ p.pc?.close(); }catch(_){} p.tile?.remove(); }
+    participants.clear(); meId=null;
+
+    if(localStream){ localStream.getTracks().forEach(t=>t.stop()); localStream=null; }
+    if(screenStream){ screenStream.getTracks().forEach(t=>t.stop()); screenStream=null; screenActive=false; btnScreen.classList.remove('active','screen-on'); }
+
+    stageVideo.srcObject=null; stageName.textContent=myName; stageInitials.textContent=initialsFromName(myName);
+    stageBadge.textContent='Вы'; showPlaceholder(stageAvatar, stageVideo, true);
+
+    btnCam.classList.remove('active','camera-on'); btnCam.classList.add('camera-off');
+    btnMic.classList.remove('active','mic-on','mic-pulsing'); btnMic.classList.add('mic-off');
+
+    btnEnter.disabled=false; setStatus('Готов');
+  }
+
+  btnEnter.addEventListener('click', enterRoom);
+  btnLeave.addEventListener('click', leaveRoom);
+
+})();
+</script>
+
+{% endblock %}
